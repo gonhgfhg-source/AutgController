@@ -1,0 +1,273 @@
+echo "# AutgController" >> README.md 
+git init 
+git add README.md 
+git commit -m "primer commit" 
+git branch -M main 
+git remote add origin https://github.com/gonhgfhg-source/AutgController.git
+ git push -u origin main
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+
+using PaySupervisorCore_WebApi;
+using PaySupervisorCore_WebApi.Models.BD;
+using System.ComponentModel;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+
+namespace BlazorAppPagosVencimientos.WebAPI
+{
+    [Route("[controller]")]
+    [ApiController]
+
+    public class AuthController : ControllerBase
+    {
+        private readonly IConfiguration _configuracion;
+        private UserManager<ApplicationUser> _userManager = null;
+        private readonly ClsLogicaAuth _operaciobnesBD;
+        private readonly bdMMPaySupervisorJaviPruebasContext _context;
+        public AuthController(IConfiguration configuration, UserManager<ApplicationUser> userManager, bdMMPaySupervisorJaviPruebasContext context, RoleManager<Microsoft.AspNetCore.Identity.IdentityRole> roleManager)
+        {
+            _configuracion = configuration;
+            _userManager = userManager;
+            _operaciobnesBD = new ClsLogicaAuth(configuration, userManager, context, roleManager);
+        }
+
+        // POST: /Auth/RestablecerContraseña/{usuario}
+        /// <summary>
+        /// Este método recibe un USUARIO y la nueva contraseña y realiza el reseteo con Identity, devolviendo true si se reseteo correctamente.
+        /// </summary>        
+        /// <remarks>
+        /// 
+        /// ----- HEADER -----
+        /// 
+        /// Parámetros
+        ///
+        ///     request:
+        ///        "UserDto": Provisto por Quasar
+        ///         ejemplo: Username: "javier.perezala@quasar.es"
+        ///       Content-Type: application/json
+        ///     
+        /// 
+        /// ----- BODY ----- 
+        /// 
+        /// Formato JSON sin espacios en blanco ni retornos de carro
+        /// 
+        ///Response:  Devuelve true si la contraseña se reseteo correctamente, false si no se pudo resetear.
+        ///     
+        ///     
+        /// Valores para controlar:
+        ///     Username: "javier.perezala@quasar.es"
+        /// </remarks>
+        /// <response code="200">OK. Retorna el objeto reuerido.</response>        
+        /// <response code="401">No autorizado. ERROR: {error description}</response>
+        /// <param name="request">Formato JSON sin espacios en blanco o retornos de linea.</param>
+        //[HttpPost("restablecercontraseña")]
+        //[AllowAnonymous]
+        //public async Task<bool> RestablecerContraseña(string usuario)
+        //{
+        //    try
+        //    {
+        //        var user = await _userManager.FindByEmailAsync(usuario);
+
+        //        if (user == null)
+        //            throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.Unauthorized);
+
+        //        await _userManager.RemovePasswordAsync(user);
+        //        await _userManager.AddPasswordAsync(user, "AD@admin23456");
+
+        //        string resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+
+        //        if (string.IsNullOrWhiteSpace(resetToken))
+        //            throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.BadRequest);
+
+
+        //        return true;
+        //    }
+        //    catch (Exception)
+        //    {
+        //        return false;
+        //    }
+        //}
+
+        // POST: /Auth/Login/{request}
+        /// <summary>
+        /// Este método recibe un objeto de tipo UserDto y realiza el login de usuario con Identity, devolviendo información del usuario incluyendo el token de autenticación JWT.
+        /// </summary>        
+        /// <remarks>
+        /// 
+        /// ----- HEADER -----
+        /// 
+        /// Parámetros
+        ///
+        ///     request:
+        ///        "UserDto": Provisto por Quasar
+        ///         ejemplo: Username: "javier.perezala@quasar.es"
+        ///                  Password: "AD@admin123456"
+        ///                           
+        ///     Content-Type: application/json
+        ///     
+        /// 
+        /// ----- BODY ----- 
+        /// 
+        /// Formato JSON sin espacios en blanco ni retornos de carro
+        /// 
+        ///Response:  Devuelve un objeto clsUsuario, con los datos del usuario.
+        ///     
+        ///     
+        /// Valores para controlar:
+        ///     Username: "javier.perezala@quasar.es"
+        ///     Password: "AD@admin123456"
+        /// </remarks>
+        /// <response code="200">OK. Retorna el objeto reuerido.</response>        
+        /// <response code="401">No autorizado. ERROR: {error description}</response>
+        /// <param name="request">Formato JSON sin espacios en blanco o retornos de linea.</param>
+        [HttpPost("login")]
+        [AllowAnonymous]
+        public async Task<ActionResult<clsUsuario>> Login(clsUsuarioDto request)
+        {
+            try
+            {
+                return await _operaciobnesBD.Login(request, this.Response);
+            }
+            catch (System.Web.Http.HttpResponseException ex)
+            {
+                return StatusCode((int)ex.Response.StatusCode);
+            }
+
+        }
+        
+        // POST: /Auth/Registro/{request}
+        ///<summary>
+        /// Este método recibe un objeto de tipo UserDto y realiza el registro de usuario con Identity, controla que no exista un usuario con el mismo nombre previamente ingresado. Los valores que se persisten del usuario son:
+        ///Username => nombre de usuario
+        ///PasswordHash => contraseña de usuario, se persiste con HMACSHA512
+        ///PasswordSalt => contraseña con sal, se persiste con key HMACSHA512
+        ///RefreshToken => token de refresco generado con RandomNumberGenerator
+        ///TokenCreated => fecha de creación del token
+        ///TokenExpires => fecha en que expira el token
+        ///</summary>        
+        /// <remarks>
+        /// 
+        /// ----- HEADER -----
+        /// 
+        /// Parámetros
+        ///
+        ///     request:
+        ///        "UserDto": Provisto por Quasar
+        ///         ejemplo: Username: "javier.perezala@quasar.es"
+        ///                  Password: "AD@admin123456"
+        ///                           
+        ///     Content-Type: application/json
+        ///     
+        /// ----- BODY ----- 
+        /// 
+        /// Formato JSON sin espacios en blanco ni retornos de carro
+        /// 
+        /// Valores para controlar:
+        ///     Username: "javier.perezala@quasar.es"
+        ///     Password: "AD@admin123456"
+        ///</remarks>
+        /// <response code="200">OK. Retorna el objeto reuerido.</response>        
+        /// <response code="401">No autorizado. ERROR: {error description}</response>
+        /// <param name="request">Formato JSON sin espacios en blanco o retornos de linea.</param>
+        //[HttpPost("registro")]
+        //[AllowAnonymous]
+        //public async Task<ActionResult<bool>> Registro(clsUsuarioDto request)
+        //{
+
+        //    var user = await _userManager.FindByEmailAsync(request.NombreUsuario);
+
+        //    if (user == null)
+        //    {
+        //        var NewUser = new ApplicationUser { UserName = request.NombreUsuario, Email = request.NombreUsuario, NormalizedUserName = request.NombreUsuario, NormalizedEmail = request.NombreUsuario };//,[NormalizedUserName],[NormalizedEmail]
+        //        var CreateResult = await _userManager.CreateAsync(NewUser, request.Contraseña);
+        //        if (CreateResult.Succeeded == false)
+        //        {
+        //            throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.Unauthorized);
+        //        }
+        //        user = await _userManager.FindByEmailAsync(request.NombreUsuario);
+        //        if (await _userManager.CheckPasswordAsync(user, request.Contraseña) == false)
+        //        {
+        //            throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.Unauthorized);
+        //        }
+        //        await _userManager.AddToRoleAsync(user, "ADMINISTRACION");
+        //    }
+        //    else
+        //    {
+        //        throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.AlreadyReported);
+        //    }
+
+
+        //    return Ok();
+        //}
+
+
+        // POST: /Auth/RefrescarToken/
+        ///<summary>
+                /// Este método realiza el refresco del token, y genera un nuevo token JWT. Genera un nuevo Refresh Token y guarda en la coleccion de cookies el nuevo Refresh Token, devolviendo el token de autenticación JWT. 
+        ///</summary>        
+                /// <remarks>
+                /// 
+                /// ----- HEADER -----
+                /// 
+                /// Parámetros
+                ///
+                ///     No recibe parámetros.
+        ///                           
+                ///     Content-Type: application/json
+                ///     
+                ///Response:  eyJhbGciOiJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGRzaWctbW9yZSNobWFjLXNoYTUxMiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1lIjoiSmF2aSIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IkFkbWluIiwiZXhwIjoxNjgwMTU5NzA0fQ.BFe1KahWOR5RO27jPCU8FYG9L1qlnZL0hvC0jrfyWsiN3MiazZLOYGfis7T5WpcClTWL0a3oxue-K8FLRoSIOg
+        ///</remarks>
+                ///<response code="200">OK. Retorna el objeto reuerido.</response>        
+                ///<response code="401">No autorizado. ERROR: {error description}</response>
+                ///<param name="request">Formato JSON sin espacios en blanco o retornos de linea.</param>
+
+        [HttpPost("refrescar-token")]
+        public async Task<ActionResult<string>> RefrescarToken(string usuario)
+        {
+            try
+            {
+                return await _operaciobnesBD.RefrescarToken(usuario, this.Response, this.Request);
+            }
+            catch (System.Web.Http.HttpResponseException ex)
+            {
+                return StatusCode((int)ex.Response.StatusCode);
+            }
+        }
+
+
+        // POST: /Auth/Login/
+        /// <summary>
+        /// Este método elimina las coockies refresh-token.
+        /// </summary>        
+        /// <remarks>
+        /// 
+        /// ----- HEADER -----
+        /// 
+        /// </remarks>
+        /// <response code="200">OK. Retorna el objeto reuerido.</response>        
+        /// <response code="401">No autorizado. ERROR: {error description}</response>
+        /// <param name="request">Formato JSON sin espacios en blanco o retornos de linea.</param>
+        [AllowAnonymous]
+        [HttpPost("logout")]
+        public IActionResult LogOut()
+        {
+            try
+            {
+                Response.Cookies.Delete("refreshToken");
+
+                return Ok();
+            }
+            catch (Exception)
+            {
+                throw new System.Web.Http.HttpResponseException(System.Net.HttpStatusCode.InternalServerError);
+            }
+        }
+        
+    }
+}
